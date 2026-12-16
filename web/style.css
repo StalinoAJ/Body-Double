@@ -14,6 +14,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #8ccfc6; }
 #app figure img { display: block; width: 100%; max-height: 34vh; object-fit: contain; }
 #app[data-pick=all] figure { width: min(13vw, 190px); }
 #app[data-pick=all] figure img { max-height: 17vh; }
+#app #pick-cam { padding: 8px 10px 10px; color: #f6f3ea; font-size: 14px; }
+#app #cams { display: block; width: 100%; min-height: 36px; margin-top: 4px; padding: 0 8px; border: 1px solid #66758a; border-radius: 8px; background: #141a23; color: #fff; font: 600 14px Inter, sans-serif; text-overflow: ellipsis; }
 #app dl { position: absolute; right: 32px; bottom: 28px; margin: 0; width: 190px; }
 #app dl div { display: flex; justify-content: space-between; padding: 7px 0; border-top: 1px solid #1c243040; }
 #app dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }

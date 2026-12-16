@@ -11,7 +11,8 @@ document.title = 'Body Double';
 app.innerHTML = `
   <canvas id="stage" aria-label="3D characters copying your movement"></canvas>
   <header><h1>Body Double</h1><p id="state" role="status"></p></header>
-  <figure id="cam" hidden><img alt="Your camera with the detected skeleton"></figure>
+  <figure id="cam" hidden><img alt="Your camera with the detected skeleton">
+    <div id="pick-cam" hidden><label for="cams">Camera</label><select id="cams"></select></div></figure>
   <dl id="read" hidden><div><dt>Position</dt><dd id="r-pos"></dd></div><div><dt>Posture</dt><dd id="r-posture"></dd></div>
   <div><dt>Hands</dt><dd id="r-hands"></dd></div><div><dt>Tracking</dt><dd id="r-fps"></dd></div></dl>
   <nav aria-label="Character">${[...KEYS.map((k) => [k, CAST[k].name]), ['all', 'All three']]
@@ -82,21 +83,42 @@ let connected = false;
 let lastSeen = -1e9;
 let lastPush = 0;
 let mode = '';
+let problem = '';
+async function listCameras() {
+  const c = await (await fetch('cameras')).json();
+  $('#pick-cam').hidden = c.fixed;
+  $('#cams').replaceChildren(...c.cameras.map((k, i) => {
+    const twin = c.cameras.filter((o) => o.name === k.name).length > 1;
+    return new Option(twin ? `${k.name} (${i + 1})` : k.name, k.id, false, k.id === c.current);
+  }));
+  if (!c.cameras.length) $('#cams').append(new Option('No camera found', ''));
+}
+$('#cams').addEventListener('change', async (e) => {
+  await fetch('select', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id: e.target.value})});
+  e.target.blur();
+});
+// plugging a camera in or out refreshes the list
+navigator.mediaDevices?.addEventListener('devicechange', () => connected && setTimeout(listCameras, 800));
+let shown = '';
 function setMode(m) {
-  if (m === mode) return;
+  if (m === mode && problem === shown) return;
+  shown = problem;
   const who = (s) => s === 'live';
   if (mode && who(m) !== who(mode)) perf.reset();
   mode = m;
-  $('#state').textContent = {live: 'Live: copying you', wait: 'Demo motion. Step into view of the camera to take over', off: 'Demo motion. Start server.py to use your camera'}[m];
+  $('#state').textContent = {live: 'Live: copying you', wait: 'Demo motion. Step into view of the camera to take over', off: 'Demo motion. Start the app to use your camera'}[m];
+  if (m === 'wait' && problem) $('#state').textContent = `${problem}. Check it is plugged in and not used by another app, or choose another one`;
   $('#read').hidden = m !== 'live';
   app.dataset.mode = m;
 }
 if (location.protocol.startsWith('http')) {
   const es = new EventSource('pose');
-  es.onopen = () => { connected = true; $('#cam img').src = 'camera?' + Date.now(); $('#cam').hidden = false; };
+  es.onopen = () => { connected = true; listCameras(); $('#cam img').src = 'camera?' + Date.now(); $('#cam').hidden = false; };
   es.onerror = () => { connected = false; $('#cam').hidden = true; };
   es.onmessage = (e) => {
     const m = JSON.parse(e.data);
+    problem = m.problem || '';
+    $('#cam img').hidden = !!problem;
     if (!m.person) return;
     const now = performance.now();
     lastSeen = now;

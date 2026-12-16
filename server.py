@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import cv2
+from cv2_enumerate_cameras import enumerate_cameras
 
 from tracking import BodyTracker
 
@@ -87,6 +88,59 @@ class Feed:
 feed = Feed()
 
 
+class Cameras:
+    """The cameras on this PC and which one is wanted."""
+
+    def __init__(self):
+        self.wanted = None      # id chosen on the page
+        self.current = None     # id in use
+        self.fixed = False      # a --source file is playing, so there is nothing to choose
+
+    def list(self):
+        """Media Foundation first, then DirectShow for the virtual cameras only it can see."""
+        found = []
+        for backend in (cv2.CAP_MSMF, cv2.CAP_DSHOW):
+            names = {c["name"] for c in found}
+            found += [{"id": f"{backend}:{c.index}", "name": c.name}
+                      for c in enumerate_cameras(backend) if c.name not in names]
+        return found
+
+    def select(self, camera_id):
+        if self.fixed or camera_id not in [c["id"] for c in self.list()]:
+            return False
+        self.wanted = camera_id
+        return True
+
+    def frames(self):
+        """Yields frames from the wanted camera, or None while it gives no picture."""
+        while True:
+            if self.wanted is None:
+                self.wanted = next((c["id"] for c in self.list()), None)
+            self.current = self.wanted
+            if self.current is None:
+                yield None
+                time.sleep(1)
+                continue
+            backend, index = map(int, self.current.split(":"))
+            camera = cv2.VideoCapture(index, backend)
+            camera.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+            camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 960)
+            try:
+                while self.wanted == self.current:
+                    ok, frame = camera.read()
+                    if not ok:
+                        break
+                    yield frame
+            finally:
+                camera.release()
+            if self.wanted == self.current:  # it failed: report it, then try again
+                yield None
+                time.sleep(1)
+
+
+cameras = Cameras()
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -99,18 +153,41 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(length))
         self.end_headers()
 
-    def do_GET(self):
-        # Other websites must not be able to reach the camera feed through the browser.
+    def allowed(self, path):
+        """Other websites must not be able to reach the camera through the browser."""
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
         site = self.headers.get("Sec-Fetch-Site", "none")
+        return host in ("127.0.0.1", "localhost") and (path == "/" or site in ("same-origin", "none"))
+
+    def send_json(self, value):
+        body = json.dumps(value).encode()
+        self.start("application/json", len(body))
+        self.wfile.write(body)
+
+    def do_POST(self):
         path = self.path.split("?")[0]
-        if host not in ("127.0.0.1", "localhost") or (path != "/" and site not in ("same-origin", "none")):
+        if not self.allowed(path) or self.headers.get("Content-Type") != "application/json":
+            return self.send_error(403)
+        if path != "/select":
+            return self.send_error(404)
+        try:
+            wanted = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 1000)))["id"]
+        except (ValueError, KeyError, TypeError):
+            return self.send_error(400)
+        self.send_json({"ok": cameras.select(wanted)})
+
+    def do_GET(self):
+        path = self.path.split("?")[0]
+        if not self.allowed(path):
             return self.send_error(403)
         try:
             if path == "/":
                 page = (HERE / "characters.html").read_bytes()
                 self.start("text/html; charset=utf-8", len(page))
                 self.wfile.write(page)
+            elif path == "/cameras":
+                self.send_json({"cameras": [] if cameras.fixed else cameras.list(),
+                                "current": cameras.wanted, "fixed": cameras.fixed})
             elif path == "/pose":
                 self.start("text/event-stream")
                 self.stream(lambda msg, jpg: b"data: " + msg + b"\n\n")
@@ -133,37 +210,42 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.flush()
 
 
-def frames(source):
-    """Yields frames; files loop so a recorded clip can stand in for the webcam."""
-    if source is not None:
-        still = cv2.imread(source)
-        if still is not None:
-            while True:
-                yield still.copy()
-                time.sleep(1 / 30)
-    camera = cv2.VideoCapture(0 if source is None else source)
-    if source is None:
-        camera.set(3, 1280)
-        camera.set(4, 960)
-    pause = 0 if source is None else 1 / (camera.get(cv2.CAP_PROP_FPS) or 30)
-    got_any = False
-    try:
-        while True:
-            began = time.time()
-            ok, frame = camera.read()
-            if not ok:
-                if source is None or not got_any:
-                    raise RuntimeError("No picture. Connect a webcam, close other apps using it and allow "
-                                       "desktop apps to use the camera in Windows Settings."
-                                       if source is None else f"Cannot read {source}")
-                camera.set(cv2.CAP_PROP_POS_FRAMES, 0)
-                got_any = False
-                continue
-            got_any = True
+def file_frames(source):
+    """Loops a video or image file, standing in for the webcam."""
+    still = cv2.imread(source)
+    while still is not None:
+        yield still.copy()
+        time.sleep(1 / 30)
+    video = cv2.VideoCapture(source)
+    pause = 1 / (video.get(cv2.CAP_PROP_FPS) or 30)
+    played = False
+    while True:
+        began = time.time()
+        ok, frame = video.read()
+        if ok:
+            played = True
             yield frame
             time.sleep(max(0, pause - (time.time() - began)))
-    finally:
-        camera.release()
+        elif played:
+            video.set(cv2.CAP_PROP_POS_FRAMES, 0)
+            played = False
+        else:
+            raise RuntimeError(f"Cannot read {source}")
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = False  # on Windows, reuse would let two copies share one port
+
+
+def open_server(port):
+    """Uses the first free port from the given one upwards."""
+    for candidate in range(port, port + 20):
+        try:
+            return Server(("127.0.0.1", candidate), Handler)
+        except OSError:
+            continue
+    raise RuntimeError(f"No free port between {port} and {port + 19}.")
 
 
 def main():
@@ -173,18 +255,24 @@ def main():
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
 
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
-    server.daemon_threads = True
+    server = open_server(args.port)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{args.port}"
-    print(f"3D characters: {url}   (Ctrl+C to quit)", flush=True)
+    url = f"http://127.0.0.1:{server.server_port}"
+    print(f"3D characters: {url}   (close this window to stop the camera)", flush=True)
     if not args.no_browser:
         webbrowser.open(url)
 
     session = Session()
-    previous, fps = time.time(), 0.0
+    cameras.fixed = args.source is not None
+    previous, fps, camera = time.time(), 0.0, None
     try:
-        for frame in frames(args.source):
+        for frame in file_frames(args.source) if args.source else cameras.frames():
+            if frame is None:
+                problem = "No picture from this camera" if cameras.current else "No camera found"
+                feed.publish(json.dumps({"person": False, "problem": problem}).encode(), feed.jpeg)
+                continue
+            if camera != cameras.current:  # a new viewpoint needs a new calibration
+                camera, session.calibration, session.seen = cameras.current, None, 0
             picture = cv2.flip(frame, 1)  # mirrored
             message = session.process(picture)
             now = time.time()
@@ -196,12 +284,16 @@ def main():
             feed.publish(json.dumps(message).encode(), jpeg)
     except KeyboardInterrupt:
         pass
-    except RuntimeError as error:
-        sys.exit(str(error))
     finally:
         feed.running = False
         server.shutdown()
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except RuntimeError as problem:
+        print(f"\n{problem}", flush=True)
+        if getattr(sys, "frozen", False) and sys.stdin and sys.stdin.isatty():
+            input("\nPress Enter to close.")  # a double-clicked exe would vanish with its message
+        sys.exit(1)

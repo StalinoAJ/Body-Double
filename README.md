@@ -2,7 +2,11 @@
 
 Three original 3D characters copy your movement live through a webcam: **Coil** (a spring-limbed robot), **Moss** (a forest creature) and **Juno** (an astronaut).
 
-## Run
+## Run without installing anything
+
+`BodyDouble.exe` is the whole app in one file for 64-bit Windows. Copy it to any PC with a webcam and double-click it. The first start takes a while because it unpacks itself. Run `build_exe.bat` to build it into `dist`.
+
+## Run from source
 
 Double-click `play.bat`. Your browser opens at http://127.0.0.1:8765. Close the black window to stop the camera.
 
@@ -22,6 +26,7 @@ venv\Scripts\python server.py
 - If only your upper body is visible, the legs bend by themselves when you crouch.
 - `1` `2` `3` pick a character, `4` shows all three, `F` is full screen, `H` hides the text. Drag to orbit, double-click to reset.
 - **How it works** (or `I`) opens a live explanation: the 33 body points, the angle maths, the gesture limits and how the pose reaches the character.
+- Choose a webcam under the camera preview. The list updates when you plug one in.
 - One person is tracked at a time. With nobody in view the characters play a demo.
 - `venv\Scripts\python server.py --source clip.mp4` uses a video or image instead of the webcam.
 - The server listens on this computer only and saves no camera footage.
