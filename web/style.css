@@ -1,0 +1,48 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #8ccfc6; }
+#app { position: fixed; inset: 0; color: #1c2430; font: 500 16px/1.4 Inter, sans-serif; }
+#app canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#app header { position: absolute; top: 28px; left: 32px; right: 32px; pointer-events: none; }
+#app h1 { margin: 0; font-size: 34px; font-weight: 800; line-height: 1.1; letter-spacing: -0.025em; }
+#app header p { margin: 6px 0 0; max-width: 36ch; text-wrap: balance; }
+#app nav { position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; padding: 5px; border-radius: 14px; background: #1c2430; }
+#app button { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: none; color: #f6f3ea; font: 600 16px Inter, sans-serif; white-space: nowrap; cursor: pointer; }
+#app button:hover { background: #333d4c; }
+#app button[aria-pressed=true] { background: #f6f3ea; color: #1c2430; }
+#app button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+#app kbd { font: 600 13px 'JetBrains Mono', monospace; opacity: .65; }
+#app figure { position: absolute; left: 32px; bottom: 28px; margin: 0; width: min(22vw, 300px); border-radius: 12px; overflow: hidden; background: #1c2430; }
+#app figure img { display: block; width: 100%; max-height: 34vh; object-fit: contain; }
+#app[data-pick=all] figure { width: min(13vw, 190px); }
+#app[data-pick=all] figure img { max-height: 17vh; }
+#app dl { position: absolute; right: 32px; bottom: 28px; margin: 0; width: 190px; }
+#app dl div { display: flex; justify-content: space-between; padding: 7px 0; border-top: 1px solid #1c243040; }
+#app dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+#app [hidden] { display: none; }
+#app.clean > :not(canvas) { display: none; }
+#app #how-tab { position: absolute; top: 28px; right: 32px; background: #1c2430; z-index: 2; }
+#app #how { position: absolute; top: 0; right: 0; bottom: 0; width: 420px; max-width: 100vw; box-sizing: border-box; padding: 32px 28px 48px; overflow-y: auto; background: #1c2430; color: #e4e8ee; font-size: 16px; line-height: 1.5; }
+#app[data-how] #how-tab { right: 28px; background: #f6f3ea; color: #1c2430; }
+#app[data-how] #stage { width: calc(100% - 420px); }
+#app[data-how] nav { left: calc((100% - 420px) / 2); }
+#app[data-how] #read { display: none; }
+#app[data-how] figure { width: min(13vw, 190px); }
+#app[data-how] figure img { max-height: 17vh; }
+#how h2 { margin: 0 0 12px; font-size: 26px; line-height: 44px; letter-spacing: -0.02em; margin-top: -4px; }
+#how h3 { display: flex; gap: 10px; margin: 0 0 6px; font-size: 19px; color: #fff; }
+#how h3 b { color: #ffb14a; }
+#how p { margin: 0 0 10px; }
+#how section { margin-top: 22px; padding-top: 18px; border-top: 1px solid #3d4857; }
+#app #how canvas { position: static; width: 100%; height: auto; cursor: default; background: #141a23; border-radius: 10px; }
+#how table { width: 100%; border-collapse: collapse; font: 500 14px 'JetBrains Mono', monospace; }
+#how th, #how td { padding: 4px 0; text-align: right; } #how th:first-child, #how td:first-child { text-align: left; }
+#how select { min-height: 40px; margin: 0 0 10px 8px; padding: 0 10px; border: 1px solid #66758a; border-radius: 8px; background: #141a23; color: #fff; font: 600 16px Inter, sans-serif; }
+#how pre { margin: 0; padding: 14px; border-radius: 10px; background: #141a23; font: 500 14px/1.55 'JetBrains Mono', monospace; white-space: pre-wrap; }
+#how pre em { color: #ffb14a; font-style: normal; } #how pre u { color: #7df3e1; text-decoration: none; } #how pre strong { font-size: 20px; color: #fff; }
+#how .meter { position: relative; height: 130px; margin-bottom: 10px; border-radius: 10px; background: linear-gradient(to top, #513a35 25.5%, #141a23 25.5% 64%, #2c5550 64%); }
+#how .meter i { position: absolute; left: 0; right: 0; height: 4px; background: #fff; transition: bottom .1s linear; }
+#how .meter span { position: absolute; left: 12px; font-size: 14px; }
+@media (max-width: 1000px) {
+  #app[data-how] #stage { width: 100%; } #app[data-how] nav { left: 50%; } #app #how { z-index: 1; }
+  #app figure { bottom: 96px; width: 30vw; } #app dl { bottom: 96px; width: 160px; font-size: 14px; }
+  #app nav { bottom: 20px; } #app button { padding: 0 11px; font-size: 14px; } #app kbd { display: none; }
+}
